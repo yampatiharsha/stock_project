@@ -110,6 +110,21 @@ class AccountHandlerTests(unittest.TestCase):
         connection.close()
         return status, location
 
+    def test_vercel_rewrite_paths_serve_page_and_stylesheet(self):
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        connection.request("GET", "/api/index?view=compare")
+        page_response = connection.getresponse()
+        page_body = page_response.read().decode()
+        self.assertEqual(page_response.status, 200)
+        self.assertIn("Compare stocks", page_body)
+
+        connection.request("GET", "/api/style")
+        style_response = connection.getresponse()
+        style_body = style_response.read().decode()
+        self.assertEqual(style_response.status, 200)
+        self.assertIn(".comparison-table", style_body)
+        connection.close()
+
     def test_profile_save_redirects_and_persists(self):
         status, location = self.post_form(
             {

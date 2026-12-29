@@ -774,7 +774,7 @@ def page(
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
-        if path == "/style.css":
+        if path in ("/style.css", "/api/style"):
             try:
                 content = (ROOT / "style.css").read_bytes()
                 self.send_response(200)
@@ -785,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
             except FileNotFoundError:
                 self.send_error(404)
             return
-        if path not in ("/", "/index.html"):
+        if path not in ("/", "/index.html", "/api/index"):
             self.send_error(404)
             return
         query = parse_qs(urlparse(self.path).query)
@@ -814,7 +814,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path != "/":
+        if path not in ("/", "/api/index"):
             self.send_error(404)
             return
         if PUBLIC_DEMO:
