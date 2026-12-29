@@ -1,15 +1,27 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/[...path].py": {
+    "api/index.py": {
+      "includeFiles": "style.css",
+      "maxDuration": 60
+    },
+    "api/style.py": {
       "includeFiles": "style.css",
       "maxDuration": 60
     }
   },
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/api/$1"
+      "source": "/style.css",
+      "destination": "/api/style"
+    },
+    {
+      "source": "/index.html",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/",
+      "destination": "/api/index"
     }
   ]
 }
