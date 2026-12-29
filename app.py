@@ -1,5 +1,6 @@
 """Small local web dashboard. Run: python app.py  then open http://localhost:8000"""
 import html
+import os
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -17,6 +18,9 @@ from user_data import UserStore
 
 ROOT = Path(__file__).resolve().parent
 _USER_STORE = None
+PUBLIC_DEMO = os.environ.get("VERCEL") == "1" or os.environ.get(
+    "PUBLIC_DEMO", ""
+).casefold() == "true"
 
 
 def _user_store():
@@ -526,7 +530,22 @@ def page(
 ):
     if view not in ("stocks", "funds", "fund", "wishlist", "account", "compare"):
         view = "stocks"
-    profile = _user_store().get_account()["profile"]
+    if PUBLIC_DEMO and view in ("wishlist", "account"):
+        view = "stocks"
+        message = "Account and wishlist are disabled in this public demo."
+        message_type = "error"
+    profile = (
+        {"preferred_market": "India", "display_name": "Guest"}
+        if PUBLIC_DEMO
+        else _user_store().get_account()["profile"]
+    )
+    wishlist_form = "" if PUBLIC_DEMO else (
+        '<form class="wishlist-add-form" method="post">'
+        '<input type="hidden" name="action" value="add_watchlist">'
+        '<input type="hidden" name="return_view" value="stocks">'
+        '<input type="hidden" name="ticker" value="{ticker_value}">'
+        '<button type="submit">Add to Wishlist ☆</button></form>'
+    )
     if view == "fund":
         body = _fund_detail_panel(scheme_code, fund_query)
         hero = """
@@ -625,12 +644,10 @@ def page(
                     f'<div class="direction {direction_class}"><span>{r["direction"]}</span><small>Next session</small></div>'
                     '<span class="badge badge-live">Yahoo Finance</span>'
                     f'<a class="refresh-button" href="{html.escape(refresh_url, quote=True)}">Refresh data ↻</a>'
-                    '<form class="wishlist-add-form" method="post">'
-                    '<input type="hidden" name="action" value="add_watchlist">'
-                    '<input type="hidden" name="return_view" value="stocks">'
-                    f'<input type="hidden" name="ticker" value="{html.escape(stock["symbol"], quote=True)}">'
-                    '<button type="submit">Add to Wishlist ☆</button></form>'
-                    '</section>'
+                    + wishlist_form.format(
+                        ticker_value=html.escape(stock["symbol"], quote=True)
+                    )
+                    + '</section>'
                     f'<section class="quote-strip"><div><span>Latest available price</span>'
                     f'<strong>{r["indicators"]["price"]:,.2f}</strong>'
                     f'<small class="{price_class}">{r["indicators"]["change_pct"]:+.2%} today</small></div>'
@@ -700,6 +717,16 @@ def page(
     compare_current = 'aria-current="page"' if view == "compare" else ""
     account_active = "active" if view == "account" else ""
     account_current = 'aria-current="page"' if view == "account" else ""
+    wishlist_nav = "" if PUBLIC_DEMO else f"""
+          <a class="side-link {wishlist_active}" href="/?view=wishlist" {wishlist_current}>
+            <span class="nav-icon" aria-hidden="true">☆</span><span>Wishlist</span>
+          </a>
+    """
+    account_nav = "" if PUBLIC_DEMO else f"""
+          <a class="side-link {account_active}" href="/?view=account" {account_current}>
+            <span class="nav-icon" aria-hidden="true">◎</span><span>Account</span>
+          </a>
+    """
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -725,15 +752,11 @@ def page(
           <a class="side-link {funds_active}" href="/?view=funds" {funds_current}>
             <span class="nav-icon" aria-hidden="true">◫</span><span>Mutual funds</span>
           </a>
-          <a class="side-link {wishlist_active}" href="/?view=wishlist" {wishlist_current}>
-            <span class="nav-icon" aria-hidden="true">☆</span><span>Wishlist</span>
-          </a>
+          {wishlist_nav}
           <a class="side-link {compare_active}" href="/?view=compare" {compare_current}>
             <span class="nav-icon" aria-hidden="true">⇄</span><span>Compare stocks</span>
           </a>
-          <a class="side-link {account_active}" href="/?view=account" {account_current}>
-            <span class="nav-icon" aria-hidden="true">◎</span><span>Account</span>
-          </a>
+          {account_nav}
         </nav>
         <div class="sidebar-note"><strong>Research, not advice</strong><p>Market signals and fund data are informational. Always verify provider data and risks.</p></div>
       </aside>
@@ -793,6 +816,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path != "/":
             self.send_error(404)
+            return
+        if PUBLIC_DEMO:
+            self.send_error(403, "Account changes are disabled in this public demo")
             return
         origin = self.headers.get("Origin", "")
         host = self.headers.get("Host", "")

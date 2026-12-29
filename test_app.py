@@ -60,6 +60,16 @@ class ComparisonPanelTests(unittest.TestCase):
         self.assertIn("Rank #1 of 2", panel)
         self.assertIn("not a forecast or personalized recommendation", panel)
 
+    def test_public_demo_hides_local_account_and_wishlist(self):
+        with patch("app.PUBLIC_DEMO", True), patch(
+            "app._user_store", side_effect=AssertionError("local storage must stay unused")
+        ):
+            rendered = app.page("", view="account")
+
+        self.assertIn("disabled in this public demo", rendered)
+        self.assertNotIn("href=\"/?view=wishlist\"", rendered)
+        self.assertNotIn("href=\"/?view=account\"", rendered)
+
 
 class AccountHandlerTests(unittest.TestCase):
     def setUp(self):
